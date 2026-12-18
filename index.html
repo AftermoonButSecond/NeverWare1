@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Java Mod Derleyicisi</title>
+</head>
+<body bgcolor="#000000" text="#ffffff" link="#ffffff" vlink="#cccccc" style="margin:0;padding:20px;background:#000000;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;">
+
+<h2 style="margin:0 0 6px 0;font-weight:bold;">Java Mod Derleyicisi</h2>
+<div style="color:#aaaaaa;margin-bottom:16px;">Repo dosyalarından veya .zip üzerinden GitHub Actions ile otomatik derleme</div>
+<hr color="#444444">
+
+<p>
+  <button type="button" onclick="openDlg('dlg-build')" style="background:#000;color:#fff;border:1px solid #fff;padding:8px 14px;cursor:pointer;">Derleme Penceresi</button>
+  <button type="button" onclick="openDlg('dlg-vt')" style="background:#000;color:#fff;border:1px solid #fff;padding:8px 14px;cursor:pointer;">VirusTotal Kontrol</button>
+  <button type="button" onclick="openDlg('dlg-yml')" style="background:#000;color:#fff;border:1px solid #fff;padding:8px 14px;cursor:pointer;">build.yml Önizle</button>
+  <button type="button" onclick="clearLog()" style="background:#000;color:#aaa;border:1px solid #555;padding:8px 14px;cursor:pointer;">Ekranı Temizle</button>
+</p>
+
+<pre id="console" style="background:#000000;color:#ffffff;border:1px solid #444444;padding:12px;min-height:360px;max-height:500px;overflow-y:auto;white-space:pre-wrap;font-family:Consolas,'Courier New',monospace;font-size:13px;">root@fabric-builder:~# Java Mod Derleyicisi hazır.
+Not: Tarayıcı kendi başına GitHub token üretemez; kayıtlı token varsa otomatik doldurulur. Public repo durum/log sorgusu token olmadan çalışır.</pre>
+
+<!-- DERLEME PENCERESİ -->
+<dialog id="dlg-build" style="background:#000000;color:#ffffff;border:1px solid #ffffff;padding:16px;width:580px;max-width:95vw;font-family:Arial,Helvetica,sans-serif;">
+  <h3 style="margin:0 0 10px 0;">GitHub Actions Mod Derleyici</h3>
+  <hr color="#444444">
+
+  <p>
+    <label>Derleme Kaynağı:</label><br>
+    <select id="build-source" onchange="toggleZipRow()" style="width:100%;background:#000;color:#fff;border:1px solid #666;padding:6px;margin-top:4px;">
+      <option value="repo">Repo'daki mevcut dosyalar (direkt build)</option>
+      <option value="zip">Seçilen .zip dosyasını yükle + workflow ekle</option>
+    </select>
+  </p>
+
+  <p>
+    <label>GitHub Token (otomatik doldurulur / kaydedilir; yazma ve build için gerekli):</label><br>
+    <input id="gh-token" type="password" placeholder="İsteğe bağlı (public okuma için boş bırakılabilir)" oninput="savePrefs()" style="width:100%;box-sizing:border-box;background:#000;color:#fff;border:1px solid #666;padding:6px;margin-top:4px;">
+    <button type="button" onclick="clearSavedToken()" style="background:#000;color:#aaa;border:1px solid #555;padding:4px 8px;cursor:pointer;margin-top:4px;font-size:12px;">Kayıtlı Token'ı Sil</button>
+  </p>
+
+  <p>
+    <label>Kullanıcı Adı (Owner - token varsa boş bırakılırsa otomatik bulunur):</label><br>
+    <input id="gh-owner" type="text" placeholder="ornek-kullanici" oninput="savePrefs()" style="width:100%;box-sizing:border-box;background:#000;color:#fff;border:1px solid #666;padding:6px;margin-top:4px;">
+  </p>
+
+  <p>
+    <label>Repository Adı:</label><br>
+    <input id="gh-repo" type="text" value="fabric-mod-build" oninput="savePrefs()" style="width:100%;box-sizing:border-box;background:#000;color:#fff;border:1px solid #666;padding:6px;margin-top:4px;">
+  </p>
+
+  <p>
+    <label>Branch / Workflow Dosyası:</label><br>
+    <input id="gh-branch" type="text" value="main" oninput="savePrefs()" style="width:48%;box-sizing:border-box;background:#000;color:#fff;border:1px solid #666;padding:6px;margin-top:4px;">
+    <input id="gh-wf" type="text" value="build.yml" oninput="savePrefs()" style="width:49%;box-sizing:border-box;background:#000;color:#fff;border:1px solid #666;padding:6px;margin-top:4px;margin-left:2%;">
+  </p>
+
+  <p id="zip-row" style="display:none;">
+    <label>Mod Kaynak Kodu (.zip):</label><br>
+    <input id="mod-zip" type="file" accept=".zip" style="color:#fff;margin-top:4px;">
+  </p>
+
+  <p style="display:flex;flex-wrap:wrap;gap:6px;">
+    <button type="button" onclick="startBuild()" style="background:#fff;color:#000;border:1px solid #fff;padding:7px 12px;cursor:pointer;font-weight:bold;">Derlemeyi Başlat</button>
+    <button type="button" onclick="ensureWorkflowOnly()" style="background:#000;color:#fff;border:1px solid #fff;padding:7px 12px;cursor:pointer;">Sadece Actions Ekle</button>
+    <button type="button" onclick="checkBuildStatus()" style="background:#000;color:#fff;border:1px solid #fff;padding:7px 12px;cursor:pointer;">Durum Kontrol</button>
+    <button type="button" onclick="listArtifacts()" style="background:#000;color:#fff;border:1px solid #fff;padding:7px 12px;cursor:pointer;">JAR İndir</button>
+    <button type="button" onclick="openActionsLogs()" style="background:#000;color:#fff;border:1px solid #666;padding:7px 12px;cursor:pointer;">Loglara Git</button>
+    <button type="button" onclick="closeDlg('dlg-build')" style="background:#000;color:#aaa;border:1px solid #555;padding:7px 12px;cursor:pointer;">Kapat</button>
+  </p>
+
+  <div id="build-status" style="border:1px solid #444;padding:8px;font-family:monospace;font-size:12px;white-space:pre-wrap;">Beklemede.</div>
+  <div id="artifact-list" style="margin-top:8px;"></div>
+</dialog>
+
+<!-- VIRUSTOTAL PENCERESİ -->
+<dialog id="dlg-vt" style="background:#000000;color:#ffffff;border:1px solid #ffffff;padding:16px;width:540px;max-width:95vw;font-family:Arial,Helvetica,sans-serif;">
+  <h3 style="margin:0 0 10px 0;">VirusTotal Güvenlik Kontrolü</h3>
+  <hr color="#444444">
+  <p>
+    <label>VirusTotal API Key (v3):</label><br>
+    <input id="vt-key" type="password" placeholder="x-apikey (isteğe bağlı)" style="width:100%;box-sizing:border-box;background:#000;color:#fff;border:1px solid #666;padding:6px;margin-top:4px;">
+  </p>
+  <p>
+    <label>Dosya Seç (.jar, .zip, .class):</label><br>
+    <input id="vt-file" type="file" accept=".jar,.zip,.class" style="color:#fff;margin-top:4px;">
+  </p>
+  <p style="display:flex;flex-wrap:wrap;gap:6px;">
+    <button type="button" onclick="vtCalcHash()" style="background:#000;color:#fff;border:1px solid #fff;padding:6px 10px;cursor:pointer;">SHA-256 Hesapla</button>
+    <button type="button" onclick="vtLookup()" style="background:#000;color:#fff;border:1px solid #fff;padding:6px 10px;cursor:pointer;">Rapor Sorgula</button>
+    <button type="button" onclick="vtUpload()" style="background:#000;color:#fff;border:1px solid #666;padding:6px 10px;cursor:pointer;">Dosyayı Yükle</button>
+    <button type="button" onclick="closeDlg('dlg-vt')" style="background:#000;color:#aaa;border:1px solid #555;padding:6px 10px;cursor:pointer;">Kapat</button>
+  </p>
+  <table border="1" cellpadding="6" cellspacing="0" style="width:100%;border-color:#444;color:#fff;font-family:monospace;font-size:12px;">
+    <tr><td width="110">SHA-256</td><td id="vt-sha">-</td></tr>
+    <tr><td>Malicious</td><td id="vt-mal">-</td></tr>
+    <tr><td>Suspicious</td><td id="vt-sus">-</td></tr>
+    <tr><td>Harmless</td><td id="vt-harm">-</td></tr>
+    <tr><td>Undetected</td><td id="vt-undet">-</td></tr>
+    <tr><td>Report</td><td id="vt-rep">-</td></tr>
+  </table>
+  <div id="vt-msg" style="margin-top:8px;color:#aaaaaa;font-size:12px;">Not: VirusTotal sonucu kesin güvenlik garantisi değildir.</div>
+</dialog>
+
+<!-- WORKFLOW ÖNİZLEME -->
+<dialog id="dlg-yml" style="background:#000000;color:#ffffff;border:1px solid #ffffff;padding:16px;width:620px;max-width:95vw;font-family:Arial,Helvetica,sans-serif;">
+  <h3 style="margin:0 0 10px 0;">Otomatik Eklenen .github/workflows/build.yml</h3>
+  <hr color="#444444">
+  <pre id="yml-content" style="white-space:pre-wrap;font-family:monospace;font-size:12px;border:1px solid #444;padding:10px;"></pre>
+  <button type="button" onclick="closeDlg('dlg-yml')" style="background:#000;color:#fff;border:1px solid #fff;padding:6px 12px;cursor:pointer;">Kapat</button>
+</dialog>
+
+<script>
+const STORAGE_KEY = 'jmd_prefs_v1';
+const WORKFLOW_YAML = `name: Java Mod Auto Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract Uploaded Mod Zip (if present)
+        run: |
+          if [ -f source.zip ]; then
+            mkdir -p mod_src
+            unzip -o source.zip -d mod_src
+            SUBDIR=$(find mod_src -maxdepth 2 -name gradlew -exec dirname {} \\; | head -n 1)
+            if [ -n "$SUBDIR" ]; then
+              echo "WORKDIR=$SUBDIR" >> $GITHUB_ENV
+            fi
+          fi
+
+      - name: Setup Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build Fabric Mod (Gradle / Loom)
+        run: |
+          if [ -n "\${WORKDIR:-}" ] && [ -f "\$WORKDIR/gradlew" ]; then
+            DIR="\$WORKDIR"
+          elif [ -f gradlew ]; then
+            DIR="."
+          else
+            DIR="mod_src"
+          fi
+          cd "\$DIR"
+          chmod +x ./gradlew
+          ./gradlew build --no-daemon
+
+      - name: Upload JAR Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiled-mod-jar
+          path: |
+            build/libs/*.jar
+            */build/libs/*.jar
+            mod_src/build/libs/*.jar
+            mod_src/*/build/libs/*.jar
+`;
+
+document.getElementById('yml-content').textContent = WORKFLOW_YAML;
+
+const cons = document.getElementById('console');
+const buildStatus = document.getElementById('build-status');
+const artifactList = document.getElementById('artifact-list');
+let lastRunId = null;
+let lastSha = '';
+
+function log(msg) {
+  cons.textContent += '\n' + msg;
+  cons.scrollTop = cons.scrollHeight;
+}
+
+function setStatus(msg) {
+  buildStatus.textContent = msg;
+  log('[build] ' + msg);
+}
+
+function clearLog() {
+  cons.textContent = 'root@fabric-builder:~#';
+}
+
+function openDlg(id) { document.getElementById(id).showModal(); }
+function closeDlg(id) { document.getElementById(id).close(); }
+
+function toggleZipRow() {
+  const src = document.getElementById('build-source').value;
+  document.getElementById('zip-row').style.display = src === 'zip' ? 'block' : 'none';
+}
+
+function savePrefs() {
+  const prefs = {
+    token: document.getElementById('gh-token').value,
+    owner: document.getElementById('gh-owner').value.trim(),
+    repo: document.getElementById('gh-repo').value.trim(),
+    branch: document.getElementById('gh-branch').value.trim() || 'main',
+    wf: document.getElementById('gh-wf').value.trim() || 'build.yml',
+    source: document.getElementById('build-source').value
+  };
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch {}
+}
+
+function clearSavedToken() {
+  document.getElementById('gh-token').value = '';
+  savePrefs();
+  setStatus('Kayıtlı token temizlendi.');
+}
+
+function loadPrefs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p.token) document.getElementById('gh-token').value = p.token;
+      if (p.owner) document.getElementById('gh-owner').value = p.owner;
+      if (p.repo) document.getElementById('gh-repo').value = p.repo;
+      if (p.branch) document.getElementById('gh-branch').value = p.branch;
+      if (p.wf) document.getElementById('gh-wf').value = p.wf;
+      if (p.source) document.getElementById('build-source').value = p.source;
+    }
+  } catch {}
+  if (location.hash && location.hash.includes('token=')) {
+    const m = location.hash.match(/token=([^&]+)/);
+    if (m && m[1]) {
+      document.getElementById('gh-token').value = decodeURIComponent(m[1]);
+      savePrefs();
+      log('[auth] URL hash üzerinden token otomatik dolduruldu.');
+    }
+  }
+  toggleZipRow();
+}
+
+function ghHeaders(token) {
+  const h = {
+    'Accept': 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'Content-Type': 'application/json'
+  };
+  if (token) h['Authorization'] = 'Bearer ' + token;
+  return h;
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function textToBase64(text) {
+  return arrayBufferToBase64(new TextEncoder().encode(text).buffer);
+}
+
+async function resolveOwner(token) {
+  let owner = document.getElementById('gh-owner').value.trim();
+  if (owner) return owner;
+  if (!token) throw new Error('Owner boşsa token gereklidir.');
+  const r = await fetch('https://api.github.com/user', { headers: ghHeaders(token) });
+  if (!r.ok) throw new Error('GitHub kullanıcı bilgisi alınamadı (' + r.status + ')');
+  const d = await r.json();
+  document.getElementById('gh-owner').value = d.login;
+  savePrefs();
+  return d.login;
+}
+
+async function ensureRepo(owner, repo, token) {
+  const check = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers: ghHeaders(token) });
+  if (check.ok) return;
+  if (check.status === 404 && token) {
+    setStatus(`Repo bulunamadı, "${repo}" oluşturuluyor...`);
+    const create = await fetch('https://api.github.com/user/repos', {
+      method: 'POST',
+      headers: ghHeaders(token),
+      body: JSON.stringify({ name: repo, auto_init: true, private: false })
+    });
+    if (!create.ok) throw new Error('Repo oluşturulamadı (' + create.status + ')');
+  } else {
+    throw new Error('Repo kontrol hatası (' + check.status + ')');
+  }
+}
+
+async function putFile(owner, repo, path, base64Content, message, branch, token) {
+  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
+  let sha;
+  const existing = await fetch(`${url}?ref=${encodeURIComponent(branch)}`, { headers: ghHeaders(token) });
+  if (existing.ok) {
+    const info = await existing.json();
+    sha = info.sha;
+  }
+  const body = { message, content: base64Content, branch };
+  if (sha) body.sha = sha;
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: ghHeaders(token),
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error(`${path} yüklenemedi (${res.status}): ${await res.text()}`);
+}
+
+async function ensureWorkflowOnly() {
+  const token = document.getElementById('gh-token').value.trim();
+  const repo = document.getElementById('gh-repo').value.trim();
+  const branch = document.getElementById('gh-branch').value.trim() || 'main';
+  const wf = document.getElementById('gh-wf').value.trim() || 'build.yml';
+  if (!token || !repo) {
+    setStatus('Hata: Workflow eklemek için Token ve Repo adı gereklidir.');
+    return;
+  }
+  try {
+    const owner = await resolveOwner(token);
+    await ensureRepo(owner, repo, token);
+    await putFile(owner, repo, `.github/workflows/${wf}`, textToBase64(WORKFLOW_YAML), 'Add build workflow', branch, token);
+    setStatus(`.github/workflows/${wf} eklendi/güncellendi.`);
+  } catch (e) {
+    setStatus('Hata: ' + e.message);
+  }
+}
+
+async function startBuild() {
+  const source = document.getElementById('build-source').value;
+  const token = document.getElementById('gh-token').value.trim();
+  const repo = document.getElementById('gh-repo').value.trim();
+  const branch = document.getElementById('gh-branch').value.trim() || 'main';
+  const wf = document.getElementById('gh-wf').value.trim() || 'build.yml';
+
+  if (!repo) {
+    setStatus('Hata: Repository adı gereklidir.');
+    return;
+  }
+
+  try {
+    if (source === 'zip') {
+      const zipFile = document.getElementById('mod-zip').files[0];
+      if (!token || !zipFile) {
+        setStatus('Hata: .zip yüklemek ve derlemek için Token ve .zip dosyası gereklidir.');
+        return;
+      }
+      setStatus('1/4 Kullanıcı doğrulanıyor...');
+      const owner = await resolveOwner(token);
+      setStatus(`2/4 "${owner}/${repo}" kontrol ediliyor...`);
+      await ensureRepo(owner, repo, token);
+      setStatus(`3/4 .github/workflows/${wf} ekleniyor...`);
+      await putFile(owner, repo, `.github/workflows/${wf}`, textToBase64(WORKFLOW_YAML), 'Add build workflow', branch, token);
+      setStatus(`4/4 "${zipFile.name}" repo'ya yükleniyor...`);
+      const buf = await zipFile.arrayBuffer();
+      await putFile(owner, repo, 'source.zip', arrayBufferToBase64(buf), `Upload ${zipFile.name}`, branch, token);
+      setStatus('Yüklendi; push tetiklenen Actions derlemesi başlatıldı.');
+    } else {
+      if (!token) {
+        setStatus('Hata: Uzaktan workflow_dispatch başlatmak için Token gereklidir. Token yoksa "Durum Kontrol" ve "Loglara Git" ile public repo takibi yapabilirsiniz.');
+        return;
+      }
+      const owner = await resolveOwner(token);
+      setStatus(`Repo dosyalarından "${wf}" (${branch}) tetikleniyor...`);
+      const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/workflows/${wf}/dispatches`, {
+        method: 'POST',
+        headers: ghHeaders(token),
+        body: JSON.stringify({ ref: branch })
+      });
+      if (res.status !== 204) throw new Error(`Tetikleme hatası (${res.status}): ${await res.text()}`);
+      setStatus(`Başarılı: ${owner}/${repo} içindeki mevcut dosyalarla derleme başlatıldı.`);
+    }
+  } catch (e) {
+    setStatus('Hata: ' + e.message);
+  }
+}
+
+async function checkBuildStatus() {
+  const token = document.getElementById('gh-token').value.trim();
+  const repo = document.getElementById('gh-repo').value.trim();
+  const wf = document.getElementById('gh-wf').value.trim() || 'build.yml';
+  if (!repo) { setStatus('Hata: Repo adı gereklidir.'); return; }
+  try {
+    const owner = token ? await resolveOwner(token) : document.getElementById('gh-owner').value.trim();
+    if (!owner) { setStatus('Hata: Token yoksa Owner girin.'); return; }
+    const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/workflows/${wf}/runs?per_page=1`, { headers: ghHeaders(token) });
+    if (!r.ok) { setStatus('Durum alınamadı (' + r.status + ')'); return; }
+    const d = await r.json();
+    const run = d.workflow_runs && d.workflow_runs[0];
+    if (!run) { setStatus('Henüz workflow çalışması yok.'); return; }
+    lastRunId = run.id;
+    setStatus(`Run ID: ${run.id}\nDurum: ${run.status}\nSonuç: ${run.conclusion || 'devam ediyor'}\nURL: ${run.html_url}`);
+  } catch (e) {
+    setStatus('Hata: ' + e.message);
+  }
+}
+
+async function listArtifacts() {
+  const token = document.getElementById('gh-token').value.trim();
+  const repo = document.getElementById('gh-repo').value.trim();
+  if (!repo) { setStatus('Hata: Repo adı gereklidir.'); return; }
+  try {
+    const owner = token ? await resolveOwner(token) : document.getElementById('gh-owner').value.trim();
+    if (!owner) { setStatus('Hata: Token yoksa Owner girin.'); return; }
+    const url = lastRunId
+      ? `https://api.github.com/repos/${owner}/${repo}/actions/runs/${lastRunId}/artifacts`
+      : `https://api.github.com/repos/${owner}/${repo}/actions/artifacts?per_page=5`;
+    const r = await fetch(url, { headers: ghHeaders(token) });
+    const d = await r.json();
+    const arts = d.artifacts || [];
+    artifactList.innerHTML = '';
+    if (!arts.length) { setStatus('Henüz hazır JAR artifact yok.'); return; }
+    arts.forEach(a => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = `İndir: ${a.name} (${(a.size_in_bytes / 1024).toFixed(1)} KB)`;
+      btn.style = 'background:#000;color:#fff;border:1px solid #fff;padding:6px 10px;cursor:pointer;margin-right:6px;margin-top:4px;';
+      btn.onclick = async () => {
+        if (!token) { setStatus('Artifact indirmek için Token gerekli.'); return; }
+        const dl = await fetch(a.archive_download_url, { headers: ghHeaders(token) });
+        if (!dl.ok) { setStatus('İndirme hatası: ' + dl.status); return; }
+        const blob = await dl.blob();
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = a.name + '.zip';
+        link.click();
+        setStatus(`${a.name}.zip indirildi.`);
+      };
+      artifactList.appendChild(btn);
+    });
+  } catch (e) {
+    setStatus('Hata: ' + e.message);
+  }
+}
+
+function openActionsLogs() {
+  const owner = document.getElementById('gh-owner').value.trim();
+  const repo = document.getElementById('gh-repo').value.trim();
+  if (!owner || !repo) { setStatus('Önce Owner ve Repo girin.'); return; }
+  const url = lastRunId
+    ? `https://github.com/${owner}/${repo}/actions/runs/${lastRunId}`
+    : `https://github.com/${owner}/${repo}/actions`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+// VIRUSTOTAL
+async function vtCalcHash() {
+  const f = document.getElementById('vt-file').files[0];
+  if (!f) { document.getElementById('vt-msg').textContent = 'Önce dosya seçin.'; return; }
+  const buf = await f.arrayBuffer();
+  const dig = await crypto.subtle.digest('SHA-256', buf);
+  lastSha = Array.from(new Uint8Array(dig)).map(b => b.toString(16).padStart(2, '0')).join('');
+  document.getElementById('vt-sha').textContent = lastSha;
+  document.getElementById('vt-rep').innerHTML = `<a href="https://www.virustotal.com/gui/file/${lastSha}" target="_blank" style="color:#fff;">VirusTotal Raporu</a>`;
+  document.getElementById('vt-msg').textContent = 'SHA-256 hesaplandı.';
+  log('[vt] SHA-256: ' + lastSha);
+}
+
+async function vtLookup() {
+  if (!lastSha) await vtCalcHash();
+  const key = document.getElementById('vt-key').value.trim();
+  if (!key || !lastSha) return;
+  try {
+    const r = await fetch(`https://www.virustotal.com/api/v3/files/${lastSha}`, { headers: { 'x-apikey': key } });
+    if (r.status === 404) { document.getElementById('vt-msg').textContent = 'Rapor bulunamadı; dosyayı yükleyebilirsiniz.'; return; }
+    const d = await r.json();
+    const s = d.data && d.data.attributes && d.data.attributes.last_analysis_stats;
+    if (s) {
+      document.getElementById('vt-mal').textContent = s.malicious;
+      document.getElementById('vt-sus').textContent = s.suspicious;
+      document.getElementById('vt-harm').textContent = s.harmless;
+      document.getElementById('vt-undet').textContent = s.undetected;
+    }
+    document.getElementById('vt-msg').textContent = 'Rapor getirildi.';
+  } catch (e) {
+    document.getElementById('vt-msg').textContent = 'Bağlantı/CORS hatası: ' + e.message;
+  }
+}
+
+async function vtUpload() {
+  const f = document.getElementById('vt-file').files[0];
+  const key = document.getElementById('vt-key').value.trim();
+  if (!f || !key) { document.getElementById('vt-msg').textContent = 'Dosya ve API Key gerekli.'; return; }
+  try {
+    const fd = new FormData();
+    fd.append('file', f);
+    const r = await fetch('https://www.virustotal.com/api/v3/files', { method: 'POST', headers: { 'x-apikey': key }, body: fd });
+    const d = await r.json();
+    document.getElementById('vt-msg').textContent = 'Yüklendi. Analysis ID: ' + (d.data && d.data.id || '-');
+  } catch (e) {
+    document.getElementById('vt-msg').textContent = 'Yükleme/CORS hatası: ' + e.message;
+  }
+}
+
+loadPrefs();
+</script>
+</body>
+</html>
